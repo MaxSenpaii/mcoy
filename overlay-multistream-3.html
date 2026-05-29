@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Overlay Multistream 3</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  html, body {
+    width:1920px; height:1080px;
+    overflow:hidden;
+    background:transparent;
+    font-family:'Rajdhani',sans-serif;
+  }
+
+  /* Canvas principal — cubre todo con agujero en el centro */
+  #bg {
+    position:absolute; inset:0; z-index:0;
+  }
+
+  /* Marcos de cámara — flotantes, sin fondo */
+  .cam-frame {
+    position:absolute; z-index:10;
+    border-radius:8px;
+    background:transparent;
+    pointer-events:none;
+  }
+  .cam-frame::before {
+    content:''; position:absolute; inset:0;
+    border-radius:8px; z-index:2; pointer-events:none;
+  }
+  .cam-frame::after {
+    content:''; position:absolute; inset:0;
+    border-radius:8px; opacity:0.08; z-index:1; pointer-events:none;
+  }
+  #f-c1::before{box-shadow:inset 0 0 0 3px #00B0FF,0 0 14px #00B0FF66;} #f-c1::after{background:#00B0FF;}
+  #f-c2::before{box-shadow:inset 0 0 0 3px #00E676,0 0 14px #00E67666;} #f-c2::after{background:#00E676;}
+  #f-c3::before{box-shadow:inset 0 0 0 3px #FFD700,0 0 14px #FFD70066;} #f-c3::after{background:#FFD700;}
+  #f-c4::before{box-shadow:inset 0 0 0 3px #D500F9,0 0 14px #D500F966;} #f-c4::after{background:#D500F9;}
+  #f-c5::before{box-shadow:inset 0 0 0 3px #FF8C00,0 0 14px #FF8C0066;} #f-c5::after{background:#FF8C00;}
+  #f-c6::before{box-shadow:inset 0 0 0 3px #FF3B3B,0 0 14px #FF3B3B66;} #f-c6::after{background:#FF3B3B;}
+
+  /* Esquinas */
+  .corner { position:absolute; width:14px; height:14px; z-index:6; }
+  .corner.tl{top:5px;left:5px;border-top:3px solid;border-left:3px solid;border-radius:2px 0 0 0;}
+  .corner.tr{top:5px;right:5px;border-top:3px solid;border-right:3px solid;border-radius:0 2px 0 0;}
+  .corner.bl{bottom:5px;left:5px;border-bottom:3px solid;border-left:3px solid;border-radius:0 0 0 2px;}
+  .corner.br{bottom:5px;right:5px;border-bottom:3px solid;border-right:3px solid;border-radius:0 0 2px 0;}
+  #f-c1 .corner{border-color:#00B0FF;} #f-c2 .corner{border-color:#00E676;}
+  #f-c3 .corner{border-color:#FFD700;} #f-c4 .corner{border-color:#D500F9;}
+  #f-c5 .corner{border-color:#FF8C00;} #f-c6 .corner{border-color:#FF3B3B;}
+
+  /* Ocultar completamente */
+  .hidden { display:none !important; }
+
+  /* TÍTULO — flotante encima del agujero */
+  #title-wrap { position:absolute; z-index:20; text-align:center; pointer-events:none; }
+  #title-box {
+    display:inline-block; padding:8px 28px 10px;
+    background:rgba(0,0,0,0.70);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    border:2px solid rgba(255,255,255,0.15); border-radius:6px; position:relative;
+  }
+  #title-box::after { content:''; position:absolute; bottom:-2px; left:20%; right:20%; height:2px; background:linear-gradient(90deg,transparent,#fff,transparent); opacity:0.35; }
+  #title-text { font-family:'Press Start 2P',monospace; font-size:15px; letter-spacing:2px; color:#fff; text-shadow:0 0 16px rgba(255,255,255,0.4),2px 2px 0 rgba(0,0,0,0.9); text-transform:uppercase; line-height:1.3; white-space:nowrap; }
+  #title-sub  { font-family:'Rajdhani',sans-serif; font-size:11px; font-weight:600; letter-spacing:6px; color:rgba(255,255,255,0.35); text-transform:uppercase; margin-top:4px; }
+
+  /* PANEL EDITOR */
+  #editor { position:fixed; bottom:0; left:0; right:0; background:rgba(8,8,14,0.97); border-top:1px solid rgba(255,255,255,0.08); padding:8px 16px; display:flex; align-items:center; gap:10px; z-index:999; font-family:'Rajdhani',sans-serif; font-size:13px; color:rgba(255,255,255,0.65); flex-wrap:wrap; }
+  #editor label { display:flex; align-items:center; gap:6px; }
+  #editor input[type=text] { background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); border-radius:4px; color:#fff; padding:3px 8px; font-family:'Rajdhani',sans-serif; font-size:13px; width:190px; outline:none; }
+  #link-c1{border-left:3px solid #00B0FF !important;width:160px;}
+  #link-c2{border-left:3px solid #00E676 !important;width:160px;}
+  #link-c3{border-left:3px solid #FFD700 !important;width:160px;}
+  #link-c4{border-left:3px solid #D500F9 !important;width:160px;}
+  #link-c5{border-left:3px solid #FF8C00 !important;width:160px;}
+  #link-c6{border-left:3px solid #FF3B3B !important;width:160px;}
+  #editor .sep { width:1px; height:22px; background:rgba(255,255,255,0.1); flex-shrink:0; }
+  #editor .lbl { font-size:11px; color:rgba(255,255,255,0.4); letter-spacing:1px; white-space:nowrap; }
+  #editor .hint { font-size:10px; color:rgba(255,255,255,0.2); letter-spacing:1px; text-transform:uppercase; margin-left:auto; }
+  .cam-toggle { width:26px; height:26px; border-radius:50%; border:3px solid; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:13px; transition:all .15s; flex-shrink:0; user-select:none; }
+  .cam-toggle.on { opacity:1; } .cam-toggle.off { opacity:0.3; }
+  .cam-toggle .ck { color:#fff; font-weight:900; line-height:1; }
+  .cbtn { width:20px; height:20px; border-radius:50%; border:3px solid; cursor:pointer; opacity:0.5; transition:all .15s; flex-shrink:0; }
+  .cbtn:hover { opacity:1; transform:scale(1.15); }
+  .cbtn.active { opacity:1; box-shadow:0 0 8px currentColor; transform:scale(1.2); }
+  .tbtn { padding:5px 12px; background:rgba(255,100,100,0.12); border:1px solid rgba(255,100,100,0.35); border-radius:4px; color:#ff6464; font-family:'Rajdhani',sans-serif; font-weight:700; font-size:12px; letter-spacing:1px; cursor:pointer; }
+  .tbtn:hover { background:rgba(255,100,100,0.28); }
+  #fab { position:fixed; bottom:16px; right:16px; z-index:1000; width:44px; height:44px; border-radius:50%; background:rgba(0,176,255,0.2); border:2px solid rgba(0,176,255,0.7); color:#00B0FF; font-size:20px; cursor:pointer; display:none; align-items:center; justify-content:center; box-shadow:0 0 18px rgba(0,176,255,0.5); }
+  #fab:hover{background:rgba(0,176,255,0.4);}
+  #fab.show{display:flex;}
+</style>
+</head>
+<body>
+
+<canvas id="bg" width="1920" height="1080"></canvas>
+
+<!-- Marcos cámaras — con iframe adentro para VDO.Ninja -->
+<div class="cam-frame hidden" id="f-c1">
+  <iframe id="if-c1" allow="camera;microphone;autoplay;fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:none;background:transparent;z-index:0;"></iframe>
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+</div>
+<div class="cam-frame hidden" id="f-c2">
+  <iframe id="if-c2" allow="camera;microphone;autoplay;fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:none;background:transparent;z-index:0;"></iframe>
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+</div>
+<div class="cam-frame hidden" id="f-c3">
+  <iframe id="if-c3" allow="camera;microphone;autoplay;fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:none;background:transparent;z-index:0;"></iframe>
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+</div>
+<div class="cam-frame hidden" id="f-c4">
+  <iframe id="if-c4" allow="camera;microphone;autoplay;fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:none;background:transparent;z-index:0;"></iframe>
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+</div>
+<div class="cam-frame hidden" id="f-c5">
+  <iframe id="if-c5" allow="camera;microphone;autoplay;fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:none;background:transparent;z-index:0;"></iframe>
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+</div>
+<div class="cam-frame hidden" id="f-c6">
+  <iframe id="if-c6" allow="camera;microphone;autoplay;fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:none;background:transparent;z-index:0;"></iframe>
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+</div>
+
+<div id="title-wrap"><div id="title-box"><div id="title-text">NOMBRE DEL JUEGO</div><div id="title-sub">MULTISTREAM · EN VIVO</div></div></div>
+
+<div id="editor">
+  <label>TÍTULO: <input type="text" id="title-input" value="NOMBRE DEL JUEGO"></label>
+  <label>SUBTÍTULO: <input type="text" id="sub-input" value="MULTISTREAM · EN VIVO"></label>
+  <div class="sep"></div>
+  <span class="lbl">COLOR TÍTULO:</span>
+  <button class="cbtn active" onclick="setTitleColor(0)" style="background:#00B0FF;border-color:#00B0FF;"></button>
+  <button class="cbtn" onclick="setTitleColor(1)" style="background:#00E676;border-color:#00E676;"></button>
+  <button class="cbtn" onclick="setTitleColor(2)" style="background:#FFD700;border-color:#FFD700;"></button>
+  <button class="cbtn" onclick="setTitleColor(3)" style="background:#D500F9;border-color:#D500F9;"></button>
+  <button class="cbtn" onclick="setTitleColor(4)" style="background:#FF8C00;border-color:#FF8C00;"></button>
+  <button class="cbtn" onclick="setTitleColor(5)" style="background:#FF3B3B;border-color:#FF3B3B;"></button>
+  <div class="sep"></div>
+  <span class="lbl">LINKS VDO.NINJA:</span>
+  <input type="text" class="cam-link" id="link-c1" placeholder="🔵 Link cámara azul..."   oninput="setCamLink(1,this.value)">
+  <input type="text" class="cam-link" id="link-c2" placeholder="🟢 Link cámara verde..."  oninput="setCamLink(2,this.value)">
+  <input type="text" class="cam-link" id="link-c3" placeholder="🟡 Link cámara amarilla..." oninput="setCamLink(3,this.value)">
+  <input type="text" class="cam-link" id="link-c4" placeholder="🟣 Link cámara morada..." oninput="setCamLink(4,this.value)">
+  <input type="text" class="cam-link" id="link-c5" placeholder="🟠 Link cámara naranja..." oninput="setCamLink(5,this.value)">
+  <input type="text" class="cam-link" id="link-c6" placeholder="🔴 Link cámara roja..."   oninput="setCamLink(6,this.value)">
+  <div class="sep"></div>
+  <button class="tbtn" onclick="toggleEditor()">⊠ OCULTAR</button>
+  <span class="hint">Pega el link de VDO.Ninja de cada streamer · OBS: Allow transparency</span>
+</div>
+<div id="fab" onclick="toggleEditor()">⚙</div>
+
+<script>
+const TW=1920, TH=1080, PAD=14;
+const CAM_W=210, CAM_H=Math.round(CAM_W*9/16);
+const CAM_GAP=12;
+const COL_W=CAM_W+PAD*2;
+
+// Agujero del juego — casi tocando las cámaras (4px de separación)
+const HOLE_X = COL_W + 4;
+const HOLE_W = TW - COL_W*2 - 8; // 4px de cada lado
+const HOLE_H = Math.round(HOLE_W*9/16);
+const HOLE_Y = Math.round((TH-HOLE_H)/2);
+
+// Posiciones fijas cámaras
+const totalCamsH = CAM_H*3+CAM_GAP*2;
+const camTop = Math.round((TH-totalCamsH)/2);
+const POS=[
+  {x:PAD,           y:camTop},
+  {x:PAD,           y:camTop+CAM_H+CAM_GAP},
+  {x:PAD,           y:camTop+(CAM_H+CAM_GAP)*2},
+  {x:TW-PAD-CAM_W, y:camTop},
+  {x:TW-PAD-CAM_W, y:camTop+CAM_H+CAM_GAP},
+  {x:TW-PAD-CAM_W, y:camTop+(CAM_H+CAM_GAP)*2},
+];
+
+const camOn=[false,false,false,false,false,false];
+
+// ════════════════════════
+//  DIBUJAR CANVAS
+//  Pixel art completo + agujero en el centro
+// ════════════════════════
+const canvas=document.getElementById('bg');
+const ctx=canvas.getContext('2d');
+
+function drawAll(){
+  const P=3;
+  const C={bg:'#0a0a14',grid:'#0f0f22',red:'#e04040',orange:'#e07820',yellow:'#d4c020',green:'#30c060',cyan:'#20a8d8',purple:'#9030c8',magenta:'#c030a0',white:'#ffffff',gray:'#506070',blue:'#2050e0'};
+  function rng(s){return()=>{s=(s*1664525+1013904223)&0xffffffff;return(s>>>0)/0xffffffff;};}
+  function spr(map,ox,oy,col,sc){ctx.fillStyle=col;map.forEach((r,ry)=>{for(let rx=0;rx<r.length;rx++)if(r[rx]==='X')ctx.fillRect(ox+rx*sc,oy+ry*sc,sc,sc);});}
+  const SP=[
+    {m:['.X...X.','..XXX..','.XXXXX.','XX.X.XX','XXXXXXX','.X...X.','X.....X'],c:[C.cyan,C.green,C.purple,C.magenta]},
+    {m:['...X...','..XXX..','.XXXXX.','XXXXXXX','.X.X.X.'],c:[C.cyan,C.yellow,C.white]},
+    {m:['.XXXXX.','XXXXXXX','X.X.X.X','XXXXXXX','X.X.X.X'],c:[C.cyan,C.purple,C.magenta]},
+    {m:['.X.X.','XXXXX','XXXXX','.XXX.','..X..'],c:[C.red,C.magenta]},
+    {m:['.XXX.','XXXXX','XX.XX','XXXXX','.XXX.'],c:[C.yellow,C.orange]},
+    {m:['..X..','XXXXX','.XXX.','XXXXX','..X..'],c:[C.yellow,C.white,C.cyan]},
+    {m:['.XXXXX.','XXXXXXX','XX.X.XX','.X...X.'],c:[C.gray,C.blue,C.purple]},
+    {m:['.X...X.','X.X.X.X','.XXXXX.','XXXXXXX','.XXXXX.'],c:[C.orange,C.red,C.yellow]},
+    {m:['..X..', '.XXX.','XXXXX','.XXX.','..X..'],c:[C.cyan,C.blue,C.magenta]},
+    {m:['.XXX.','X.X.X','XXXXX','.XXX.','X.X.X'],c:[C.white,C.gray]},
+  ];
+
+  ctx.globalCompositeOperation='source-over';
+
+  // Fondo
+  ctx.fillStyle=C.bg; ctx.fillRect(0,0,TW,TH);
+  for(let x=0;x<TW;x+=P*6)for(let y=0;y<TH;y+=P*6){ctx.fillStyle=C.grid;ctx.fillRect(x,y,P,P);}
+
+  // Estrellas
+  const r1=rng(42),sc=['#fff','#aaccff','#ffeeaa','#ff88cc','#88ffee'];
+  for(let i=0;i<380;i++){const x=r1()*TW,y=r1()*TH,big=r1()<0.06;ctx.fillStyle=sc[Math.floor(r1()*sc.length)];ctx.globalAlpha=big?.9:.4+r1()*.4;ctx.fillRect(x,y,big?P*2:P,big?P*2:P);ctx.globalAlpha=1;}
+
+  // Sprites
+  const r2=rng(777);
+  for(let i=0;i<170;i++){const d=SP[Math.floor(r2()*SP.length)],col=d.c[Math.floor(r2()*d.c.length)],sc2=P*(1+Math.floor(r2()*2)),sw=d.m[0].length*sc2,sh=d.m.length*sc2,ox=Math.floor(r2()*(TW-sw)),oy=Math.floor(r2()*(TH-sh));ctx.globalAlpha=0.12+r2()*.2;spr(d.m,ox,oy,col,sc2);ctx.globalAlpha=1;}
+
+  // Scanlines
+  ctx.globalAlpha=1;ctx.fillStyle='rgba(0,0,0,0.06)';
+  for(let y=0;y<TH;y+=4)ctx.fillRect(0,y,TW,2);
+
+  // Borde arcade
+  const ac=['#FF3B3B','#FF8C00','#FFD700','#00E676','#00B0FF','#D500F9'],segW=TW/ac.length,t=P*2;
+  ac.forEach((c,i)=>{ctx.fillStyle=c;ctx.globalAlpha=0.55;ctx.fillRect(i*segW,0,segW,t);ctx.fillRect(i*segW,TH-t,segW,t);ctx.globalAlpha=1;});
+  ctx.fillStyle='#fff';ctx.globalAlpha=0.05;ctx.fillRect(0,0,t,TH);ctx.fillRect(TW-t,0,t,TH);ctx.globalAlpha=1;
+
+  // ══════════════════════════════
+  //  AGUJERO CENTRAL — destination-out
+  //  Borra los píxeles del canvas en el rectángulo del juego
+  //  → queda 100% transparente → se ve lo de debajo en OBS
+  // ══════════════════════════════
+  ctx.globalCompositeOperation='destination-out';
+  ctx.globalAlpha=1;
+  ctx.fillStyle='rgba(0,0,0,1)';
+  roundRect(HOLE_X, HOLE_Y, HOLE_W, HOLE_H, 10);
+  ctx.fill();
+
+  // Agujeros de cámaras activas
+  for(let i=0;i<6;i++){
+    if(camOn[i]){
+      roundRect(POS[i].x, POS[i].y, CAM_W, CAM_H, 8);
+      ctx.fill();
+    }
+  }
+
+  ctx.globalCompositeOperation='source-over';
+
+  // Marco multicolor del juego — degradado con los 6 colores
+  const BORDER = 4;
+  const grad = ctx.createLinearGradient(HOLE_X, HOLE_Y, HOLE_X+HOLE_W, HOLE_Y+HOLE_H);
+  grad.addColorStop(0,    '#FF3B3B');
+  grad.addColorStop(0.2,  '#FF8C00');
+  grad.addColorStop(0.4,  '#FFD700');
+  grad.addColorStop(0.6,  '#00E676');
+  grad.addColorStop(0.8,  '#00B0FF');
+  grad.addColorStop(1.0,  '#D500F9');
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = BORDER;
+  ctx.globalAlpha = 0.85;
+  roundRect(HOLE_X, HOLE_Y, HOLE_W, HOLE_H, 10);
+  ctx.stroke();
+  // Glow sutil encima
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 1;
+  roundRect(HOLE_X+3, HOLE_Y+3, HOLE_W-6, HOLE_H-6, 8);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+// ════════════════════════
+//  POSICIONAR MARCOS HTML
+//  Las cámaras activas se redistribuyen uniformemente en su columna
+// ════════════════════════
+function positionFrames(){
+  // Izquierda: cámaras 0-2, Derecha: cámaras 3-5
+  repositionCol([0,1,2], PAD);
+  repositionCol([3,4,5], TW-PAD-CAM_W);
+
+  const tw=document.getElementById('title-wrap');
+  tw.style.cssText=`left:${HOLE_X}px;width:${HOLE_W}px;top:${Math.max(4,HOLE_Y-60)}px;`;
+}
+
+function repositionCol(indices, xPos) {
+  const active = indices.filter(i => camOn[i]);
+  const count  = active.length;
+  if (count === 0) return;
+
+  const totalH  = TH - PAD*2;
+  const spacing = Math.floor((totalH - CAM_H*count) / (count + 1));
+  let y = PAD + spacing;
+
+  active.forEach(i => {
+    const f = document.getElementById(`f-c${i+1}`);
+    f.style.cssText = `left:${xPos}px;top:${y}px;width:${CAM_W}px;height:${CAM_H}px;`;
+    // Guardar posición actual para el agujero del canvas
+    POS[i] = { x: xPos, y };
+    y += CAM_H + spacing;
+  });
+}
+
+// ════════════════════════
+//  LINKS VDO.NINJA
+//  Al pegar un link se activa el marco e inyecta el iframe
+//  Al borrar el link se desactiva y cierra el agujero
+// ════════════════════════
+function setCamLink(n, url) {
+  const frame  = document.getElementById(`f-c${n}`);
+  const iframe = document.getElementById(`if-c${n}`);
+  const trimmed = url.trim();
+
+  if (trimmed) {
+    // Asegurarse que sea una URL válida de VDO.Ninja
+    // Acepta tanto https://vdo.ninja/?view=XXXX como solo el código
+    let src = trimmed;
+    if (!src.startsWith('http')) {
+      src = 'https://vdo.ninja/?view=' + src + '&cleanoutput&transparent';
+    } else if (!src.includes('cleanoutput')) {
+      src += (src.includes('?') ? '&' : '?') + 'cleanoutput&transparent';
+    }
+    iframe.src = src;
+    camOn[n-1] = true;
+    frame.classList.remove('hidden');
+  } else {
+    iframe.src = '';
+    camOn[n-1] = false;
+    frame.classList.add('hidden');
+  }
+
+  positionFrames();
+  drawAll();
+}
+
+const TCOLS=['#00B0FF','#00E676','#FFD700','#D500F9','#FF8C00','#FF3B3B'];
+function setTitleColor(idx){
+  const col=TCOLS[idx];
+  document.getElementById('title-box').style.borderColor=col+'55';
+  document.getElementById('title-box').style.boxShadow=`0 0 24px ${col}33`;
+  document.getElementById('title-text').style.textShadow=`0 0 16px ${col}88,2px 2px 0 rgba(0,0,0,0.9)`;
+  let st=document.getElementById('ds');
+  if(!st){st=document.createElement('style');st.id='ds';document.head.appendChild(st);}
+  st.textContent=`#title-box::after{background:linear-gradient(90deg,transparent,${col},transparent)!important;opacity:0.5;}`;
+  document.querySelectorAll('.cbtn').forEach((b,i)=>b.classList.toggle('active',i===idx));
+}
+
+document.getElementById('title-input').addEventListener('input',function(){document.getElementById('title-text').textContent=this.value||' ';});
+document.getElementById('sub-input').addEventListener('input',function(){document.getElementById('title-sub').textContent=this.value||' ';});
+
+function toggleEditor(){
+  const ed=document.getElementById('editor'),fab=document.getElementById('fab');
+  const h=ed.style.display==='none';
+  ed.style.display=h?'flex':'none';
+  fab.classList.toggle('show',!h);
+}
+
+positionFrames();
+drawAll();
+setTitleColor(0);
+</script>
+</body>
+</html>
